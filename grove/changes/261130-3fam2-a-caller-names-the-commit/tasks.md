@@ -3,10 +3,11 @@ renumbered or reused. -->
 
 ## T-01 — Every read but claim's uses the commit `GROVE_AT` names
 
-Result: with `GROVE_AT` set, `grove changes`, `grove specs`, `grove
-check`, `grove review`, `grove serve`, `grove archive` and every `grove
-instructions` read the target at the commit it names, and fail in one
-sentence when it names none; unset or empty, they read as they do today.
+Result: with `GROVE_AT` set, `grove` given no command, `grove changes`,
+`grove specs`, `grove check`, `grove review`, `grove serve` and every
+`grove instructions` read the target at the commit it names, `grove
+archive` measures from it, and each fails in one sentence when it names
+none; unset or empty, each does as it does today.
 
 Files:
 - `internal/cli/project.go`
@@ -18,11 +19,14 @@ Files:
 - `grove/specs/config/spec.md`
 
 Interfaces: the environment variable `GROVE_AT`; one function in
-`internal/cli` gives the commit the target is read at, and every read but
-`claim`'s goes through it.
+`internal/cli` gives the commit the target's documents are read at, and
+every such read but `claim`'s goes through it.
 
 Constraints:
 - `internal/cli/claim.go` is unchanged, and no command gains a flag.
+- With `GROVE_AT` unset or empty, `grove archive` still finds where the
+  branch left the target from the local target branch alone, not from the
+  commit the other commands read.
 - The variable is read in `internal/cli`; Git runs only in
   `internal/gitx` (`CLAUDE.md`, "Layout").
 - The failure is one sentence (`CONSTITUTION.md` rule 14).
@@ -31,8 +35,9 @@ Constraints:
 
 Acceptance:
 - On the fixture, each scenario of the config change spec's "Read the
-  target at the commit a caller names" and "Read the target as origin
-  holds it" passes in `internal/cli/walkthrough_test.go`.
+  target at the commit a caller names", "Archive measures from the commit
+  a caller names" and "Read the target as origin holds it" passes in
+  `internal/cli/walkthrough_test.go`.
 - With `GROVE_AT` naming a commit, `grove changes --json` and the
   `/api/project` of a `grove serve` started with it give the same object
   but for `read`, and its `commit` is the commit named.

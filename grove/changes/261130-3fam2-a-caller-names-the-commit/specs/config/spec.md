@@ -5,10 +5,13 @@ The changes that change 261130-3fam2 proposes to the requirements of
 here describes the target branch until the change is implemented and the
 maintained spec is reconciled.
 
-"Reads the target" covers every command that reads the target's documents
-or measures from the target: `grove changes`, `grove specs`, `grove
-check`, `grove review`, `grove serve`, `grove archive` and every `grove
-instructions`.
+"Reads the target" covers every command that reads the target's
+documents: `grove` given no command, `grove changes`, `grove specs`,
+`grove check`, `grove review`, `grove serve` and every `grove
+instructions`. `grove archive` reads none of them from the target: it
+finds where the branch left the target, from the local target branch
+alone (`fold` in `internal/cli/archive.go` at 712fefd), and has a
+requirement of its own below.
 
 ## ADDED Requirements
 
@@ -42,14 +45,6 @@ shall say so, read nothing and exit non-zero.
 - THEN `commit` is A, C's `state` is `approved`, and C's T-01 has `files`
   `["ledger/cli.py"]`
 
-#### Scenario: Archive measures from the commit named
-
-- GIVEN that clone, B holding change D archived as finished where A does
-  not, and a worktree on a branch made from B that has built change C
-- WHEN `GROVE_AT=<B> grove archive <C>` runs in the worktree
-- THEN the fold is compared with the maintained specs as B holds them and
-  what C gives, and D is not counted as archived on the branch
-
 #### Scenario: No such commit
 
 - WHEN `GROVE_AT=nonesuch grove check` runs
@@ -62,6 +57,32 @@ shall say so, read nothing and exit non-zero.
   hold approved change C
 - WHEN `grove claim <C>` runs
 - THEN C is claimed from the fetched target, as the runs spec says
+
+### Requirement: Archive measures from the commit a caller names
+
+Where `GROVE_AT` names a commit, the system shall, in `grove archive`,
+take as where the branch left the target the newest commit that `HEAD`
+and that commit both hold; and where `GROVE_AT` is not set or is empty,
+the newest that `HEAD` and the local target branch both hold.
+
+#### Scenario: A local target that is behind
+
+- GIVEN a clone whose local `main` is at commit A and whose fetched
+  `origin/main` is at commit B, B holding change D archived as finished
+  where A does not, and a worktree on a branch made from B that has built
+  change C
+- WHEN `GROVE_AT=<B> grove archive <C>` runs in the worktree
+- THEN the fold is compared with the maintained specs as B holds them and
+  what C gives, and D is not counted as archived on the branch
+
+#### Scenario: A local target ahead of origin, no commit named
+
+- GIVEN origin's `main` is at commit A, the local `main` is at commit B,
+  where a maintained spec was reworded since A, and a branch made from B
+  has built change C
+- WHEN `grove archive <C>` runs with `GROVE_AT` unset
+- THEN the fold is compared with the maintained specs as B holds them, as
+  before this change
 
 ## MODIFIED Requirements
 

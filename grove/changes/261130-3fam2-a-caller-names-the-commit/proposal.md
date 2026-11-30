@@ -157,12 +157,15 @@ None must be answered before review. These can wait:
   claim commit as readily as the newest, and Grove checking ancestry would
   be a gate no step needs. Decides T-01.
 - **Does `grove archive` measure from the commit named?** Recommended:
-  yes, as the config change spec's scenario says. Reason: archive finds
-  where the branch left the target from the local target branch
-  (`fold` in `internal/cli/archive.go` at 712fefd). In a clone whose local
-  target is never moved, that point falls ever further back, and a
-  maintained spec reconciled or split on the target since then would make
-  archive refuse a correct fold. Decides T-01.
+  yes, as the config change spec's "Archive measures from the commit a
+  caller names" says. Reason: archive finds where the branch left the
+  target from the local target branch alone (`fold` in
+  `internal/cli/archive.go` at 712fefd). In a clone whose local target is
+  never moved, that point falls ever further back, and a maintained spec
+  reconciled or split on the target since then would make archive refuse
+  a correct fold. With `GROVE_AT` unset archive measures as it does
+  today, since a local target ahead of origin is a state the other reads
+  step back from and archive must not. Decides T-01.
 - **Should `grove claim` refuse while `GROVE_AT` is set, in place of
   ignoring it?** Recommended: ignore it. Reason: `claim` fetches the
   commit it reads, a caller that names commits does not call it, and the
