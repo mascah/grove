@@ -2351,6 +2351,9 @@ func TestGroveAt(t *testing.T) {
 // requests a change names, which gate nothing.
 func TestRequests(t *testing.T) {
 	dir := setUp(t)
+	if out := grove(t, "instructions", "propose"); !strings.Contains(out, "\n# requests: [<what asked for this change, such as an issue's URL; optional>]\n") {
+		t.Errorf("the .grove.yaml template shows no requests:\n%.3000s", out)
+	}
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	git(t, dir, "clone", "-q", "--bare", dir, remote)
 	git(t, dir, "remote", "add", "origin", remote)

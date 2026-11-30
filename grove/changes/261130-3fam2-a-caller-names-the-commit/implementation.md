@@ -68,8 +68,51 @@ changed.
 
 ### T-03 — The reference, the guide to the project as data, the template and the walkthrough
 
-Status: not started
+Status: done
+
+`docs/reference.md` has a `GROVE_AT=<commit> grove <command>` row among
+the terminal commands, linking the config spec, its `target` row points
+at it, and `requests` is listed among a change's optional fields.
+`docs/coordinating.md`, "The project as data", shows a task's `files`, a
+change's `capabilities` and `requests` and a cycle's `ready`, says that a
+change's own `files` are its documents, and that `commit` is the one
+`GROVE_AT` names. `internal/instruct/metadata/change.grove.yaml` has one
+commented, optional `requests` line. `dev/walkthrough.md` gains "Reading at
+a commit", followed by `TestGroveAt`, and "What a change plans", followed
+by `TestRequests`, which also checks the template line that `grove
+instructions propose` prints.
+
+Checks: `just check` passes, at 4,958 Go lines, 2,982 test lines, 411 page
+lines and 8,505 instruction words. On a fresh fixture, `bin/grove` with
+`GROVE_AT=nonesuch` refuses `check` and `serve` in one sentence and exits
+1, `GROVE_AT=HEAD grove changes --json` gives the commit, and
+`GROVE_AT= grove check` reports no problems.
+
+Check: the walkthrough steps are written to match the tests that follow
+them. I have not run them by hand in Claude Code or Codex.
 
 ## Scenarios
+
+- config "A local target that is behind" (read at a commit): `internal/cli/walkthrough_test.go` TestGroveAt, passed
+- config "Instructions in a worktree of that clone": TestGroveAt, passed
+- config "An earlier commit": TestGroveAt, passed
+- config "No such commit": TestGroveAt, passed
+- config "Claim reads what it fetches": TestGroveAt, passed
+- config "A local target that is behind" (archive): TestGroveAt, passed; it fails when archive measures from the local main
+- config "A local target ahead of origin, no commit named": TestGroveAt, passed; it fails when archive's unnamed case uses the commit the other reads use
+- config "Proposed from a local main that is ahead": TestOriginTarget, passed
+- config "A checkout with no local target branch": TestOriginTarget, passed
+- config "A local merge not yet pushed": TestOriginTarget, passed
+- config "No remote": TestCheck, TestArchive and the other tests with no origin, passed
+- config "The variable is empty": TestGroveAt, passed
+- changes "Files and a capability": TestRequests, passed
+- changes "No change spec": TestRequests, passed
+- changes "A buildable cycle in flight": TestServe, passed
+- changes "A stale plan": TestServe, passed
+- changes "A cycle done": TestServe, passed
+- changes "Two requests": TestRequests, passed
+- changes "None": TestRequests, passed
+- changes "Not a list": TestRequests, passed
+- changes "A request gates nothing": TestRequests, passed
 
 ## Reconciliation

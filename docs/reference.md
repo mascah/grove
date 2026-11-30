@@ -17,6 +17,7 @@
 | `grove claim --retry [<id>]` | Records a new attempt despite the pause, or, given a cycle or change, despite its being in flight or overlapping a change in flight; it still refuses a piece that cannot be built. `--retry` goes before or after the ID. |
 | `grove serve` | Serves a page showing where the project stands, at `http://127.0.0.1:7070/`, until you press Ctrl-C: what `grove claim` would do with each cycle and each change in no cycle, the branches and working tree holding work the target lacks, the attempts recorded on `grove/runs`, the dependency graph, the target's history of the record and the maintained specs, each document readable in a side pane. It reads Git and files, and writes and fetches nothing. See [Watching the project](watching.md). ([serve spec](https://github.com/mascah/grove/blob/main/grove/specs/serve/spec.md)) |
 | `grove serve --addr <host:port>` | Serves on another loopback address, such as `127.0.0.1:8080`. |
+| `GROVE_AT=<commit> grove <command>` | Reads the target at the commit named, a full ID or a name such as `origin/main`, in every command but `grove claim`, which reads the target it fetches; `grove archive` checks the fold from where the branch left that commit. Grove fetches and moves nothing for it. When it names no commit, Grove says `GROVE_AT names no commit of this repository`, reads nothing and exits non-zero. Unset or empty, the target is read as `target` under "grove.yaml" says. For a caller that fetches the target itself and runs Grove through skills, where it cannot add a flag. ([config spec](https://github.com/mascah/grove/blob/main/grove/specs/config/spec.md)) |
 | `grove version` | Prints the version of Grove, such as `grove 0.1.0`. A build from a checkout prints a Go pseudo-version naming its commit, and `dev` when Go recorded none. |
 
 Skills run these; you do not need to:
@@ -131,7 +132,7 @@ rules:
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `root` | `grove` | The folder that holds `specs/`, `changes/` and `cycles/`. |
-| `target` | `main` | The branch whose contents count as agreed, read at the newest commit both the local branch and this checkout's `origin/<target>` hold, or at the one that exists, fetching nothing. Merging into it approves; with an `origin`, once the merge is pushed. |
+| `target` | `main` | The branch whose contents count as agreed, read at the newest commit both the local branch and this checkout's `origin/<target>` hold, or at the one that exists, fetching nothing, unless `GROVE_AT` names a commit (see "Terminal commands"). Merging into it approves; with an `origin`, once the merge is pushed. |
 | `agents` | `claude` and `codex`, as `skills` | Each harness `init` writes Grove's skills for, and whether as `skills` or `commands` (see "Harnesses"). The first `init` chooses them. |
 | `schema` | `default` | The change schema a new change has unless the owner names another while proposing. See "Change schemas". |
 | `context` | empty | Instructions given to every skill, so they reach agents working through Grove and no other session; project facts every session needs stay in `CLAUDE.md` or `AGENTS.md`. |
@@ -353,7 +354,10 @@ A change's `.grove.yaml` holds:
 - `base`, the full commit of the target it was proposed from;
 - optionally `description`, one line shown in lists;
 - optionally `depends_on`, the IDs of the changes it waits on (see
-  [Coordinating changes](coordinating.md)).
+  [Coordinating changes](coordinating.md));
+- optionally `requests`, a list of what asked for the change, such as an
+  issue's URL, which `grove changes --json` prints and from which Grove
+  reads nothing else ([changes spec](https://github.com/mascah/grove/blob/main/grove/specs/changes/spec.md)).
 
 Propose writes it from Grove's template.
 
