@@ -116,3 +116,6 @@ them. I have not run them by hand in Claude Code or Codex.
 - changes "A request gates nothing": TestRequests, passed
 
 ## Reconciliation
+
+- changes: applied to specs/changes/spec.md
+- config: applied to specs/config/spec.md
