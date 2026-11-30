@@ -2239,6 +2239,113 @@ func TestOriginTarget(t *testing.T) {
 	}
 }
 
+// TestGroveAt follows the walkthrough's "Reading at a commit": a clone
+// whose local main is behind origin's lists, implements and archives at the
+// commit GROVE_AT names, and claim reads the target it fetches.
+func TestGroveAt(t *testing.T) {
+	owner := setUp(t)
+	tmp := t.TempDir()
+	remote, clone, wt, c2 := filepath.Join(tmp, "remote.git"), filepath.Join(tmp, "clone"), filepath.Join(tmp, "wt"), filepath.Join(tmp, "c2")
+	git(t, owner, "clone", "-q", "--bare", owner, remote)
+	git(t, owner, "remote", "add", "origin", remote)
+	git(t, owner, "clone", "-q", remote, clone)
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "operator@example.com")
+	}
+	a := strings.TrimSpace(git(t, clone, "rev-parse", "main"))
+	keep := func(rule string) string {
+		return "### Requirement: Keep a category\n\nWhen a user " + rule + ", the system shall keep its category.\n\n#### Scenario: Kept\n\n- THEN it is kept\n\n"
+	}
+	// D is archived, then its requirement reworded on the target.
+	maintain(t, owner, keep("edits a record"))
+	commitAll(t, owner, "Record editing")
+	d, dDir := approve(t, owner, "d", "Keep older categories", "")
+	os.WriteFile(filepath.Join(dDir, "specs/record-editing/spec.md"), []byte("# Changes to record-editing\n\n## MODIFIED Requirements\n\n"+keep("edits an older record")), 0o644)
+	commitAll(t, owner, "Revise "+d)
+	finish(t, owner, "impl-d", d, dDir, keep("edits an older record"))
+	maintain(t, owner, keep("edits a record made before"))
+	commitAll(t, owner, "Reconcile record editing")
+	c, cDir := approve(t, owner, "c", "Allow editing older records", "")
+	os.WriteFile(filepath.Join(cDir, "tasks.md"), []byte("## T-01 — Edit\n\nFiles: `ledger/cli.py`\n"), 0o644)
+	commitAll(t, owner, "Tasks for "+c)
+	git(t, owner, "push", "-q", "origin", "main")
+	b := strings.TrimSpace(git(t, owner, "rev-parse", "main"))
+
+	git(t, clone, "fetch", "-q")
+	t.Chdir(clone)
+	for _, at := range []string{"", b} {
+		if t.Setenv("GROVE_AT", at); strings.Contains(grove(t, "changes"), c) != (at == b) {
+			t.Errorf("GROVE_AT=%q: changes printed %q", at, grove(t, "changes"))
+		}
+	}
+	git(t, clone, "worktree", "add", "-q", "-b", "impl", wt, b)
+	t.Chdir(wt)
+	if out := grove(t, "instructions", "implement", "--runner", c); !strings.Contains(out, "You are implementing approved change "+c+`, "Allow editing older records", as main@`+b[:7]+" holds it") {
+		t.Errorf("implement instructions at %s:\n%.1000s", b[:7], out)
+	}
+	git(t, owner, "clone", "-q", remote, c2)
+	t.Setenv("GROVE_AT", a)
+	claims(t, remote, c2, c+"\n", "^$", c)
+
+	t.Chdir(wt)
+	rel := strings.TrimPrefix(cDir, owner+"/")
+	os.WriteFile(filepath.Join(wt, rel, "implementation.md"), []byte("## T-01\n\nStatus: done\n"), 0o644)
+	maintain(t, wt, keep("edits a record made before")+olderEdits)
+	// From the local main, D counts as archived on the branch.
+	t.Setenv("GROVE_AT", "")
+	var stdout, stderr strings.Builder
+	if code := run([]string{"archive", c}, &stdout, &stderr); code != 1 || stdout.String() != "grove/specs/record-editing/spec.md:5: requirement \"Keep a category\" is not as "+d+" gives it\n" {
+		t.Errorf("archive from the local main: status %d, %q, %q", code, stdout.String(), stderr.String())
+	}
+	t.Setenv("GROVE_AT", b)
+	grove(t, "archive", c)
+	commitAll(t, wt, "Implement "+c)
+	git(t, wt, "push", "-q", "origin", "impl:main")
+
+	type row struct {
+		ID, State string
+		Tasks     []struct{ Files []string }
+	}
+	var v struct {
+		Commit  string
+		Changes []row
+	}
+	out := grove(t, "changes", "--json")
+	json.Unmarshal([]byte(out), &v)
+	if i := slices.IndexFunc(v.Changes, func(ch row) bool { return ch.ID == c }); v.Commit != b || i < 0 || v.Changes[i].State != "approved" {
+		t.Errorf("changes --json at %s:\n%.2000s", b[:7], out)
+	}
+	url, _ := serving(t, "--addr", "127.0.0.1:0")
+	_, served := get(t, strings.TrimSpace(url)+"api/project")
+	var printed, page map[string]any
+	json.Unmarshal([]byte(out), &printed)
+	json.Unmarshal([]byte(served), &page)
+	delete(printed, "read")
+	delete(page, "read")
+	if !reflect.DeepEqual(printed, page) {
+		t.Errorf("/api/project differs from changes --json at %s:\n%s", b[:7], served)
+	}
+
+	t.Setenv("GROVE_AT", "nonesuch")
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"check"}, &stdout, &stderr); code != 1 || stdout.String() != "" || stderr.String() != "grove: GROVE_AT names no commit of this repository: \"nonesuch\"\n" {
+		t.Errorf("check with GROVE_AT=nonesuch: status %d, %q, %q", code, stdout.String(), stderr.String())
+	}
+
+	// A local main ahead of origin, a requirement reworded there: unnamed,
+	// archive measures from it.
+	os.Unsetenv("GROVE_AT")
+	t.Chdir(owner)
+	git(t, owner, "pull", "-q", "origin", "main")
+	maintain(t, owner, keep("edits any record")+olderEdits)
+	commitAll(t, owner, "Reword record editing")
+	g, gDir := approve(t, owner, "g", "Edit older records again", "")
+	git(t, owner, "switch", "-q", "-c", "impl-g")
+	os.WriteFile(filepath.Join(gDir, "implementation.md"), []byte("## T-01\n\nStatus: done\n"), 0o644)
+	grove(t, "archive", g)
+}
+
 // serving starts grove serve with args in the working directory and
 // returns what it printed first, and its error once it stops.
 func serving(t *testing.T, args ...string) (string, <-chan string) {

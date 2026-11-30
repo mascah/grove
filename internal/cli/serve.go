@@ -45,6 +45,9 @@ func serve(stdout io.Writer, addr string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := atNamed(p); err != nil {
+		return err
+	}
 	if host, _, err := net.SplitHostPort(addr); err != nil || !loopback(host) {
 		return errors.New("--addr must be a loopback address and port, such as 127.0.0.1:7070")
 	}
@@ -178,7 +181,7 @@ func (s *server) project(w http.ResponseWriter, r *http.Request) {
 func (s *server) value() (*value, error) {
 	p := s.p
 	p.plans = map[*doc.Cycle][]string{}
-	commit, err := gitx.ResolveBranch(p.Top, p.Target)
+	commit, err := p.target()
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +503,7 @@ func (s *server) doc(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		if ref == "" {
-			ref, err = gitx.ResolveBranch(s.p.Top, s.p.Target)
+			ref, err = s.p.target()
 		}
 		var out string
 		if err == nil {

@@ -83,7 +83,7 @@ func TopLevel(dir string) (string, error) {
 // origin's hold, or the one of them that exists: a commit origin has that is
 // never ahead of this checkout, so what is recorded from it stays resolvable.
 func ResolveBranch(dir, name string) (string, error) {
-	remote, err := resolve(dir, "refs/remotes/origin/"+name)
+	remote, err := Commit(dir, "refs/remotes/origin/"+name)
 	if err != nil {
 		return LocalBranch(dir, name)
 	}
@@ -97,11 +97,12 @@ func ResolveBranch(dir, name string) (string, error) {
 
 // LocalBranch returns the commit at the tip of the local branch name.
 func LocalBranch(dir, name string) (string, error) {
-	return resolve(dir, "refs/heads/"+name)
+	return Commit(dir, "refs/heads/"+name)
 }
 
-func resolve(dir, ref string) (string, error) {
-	out, err := Run(dir, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+// Commit returns the ID of the commit rev names.
+func Commit(dir, rev string) (string, error) {
+	out, err := Run(dir, "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
 	return strings.TrimSpace(out), err
 }
 

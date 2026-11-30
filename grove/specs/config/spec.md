@@ -5,7 +5,8 @@
 The `context` in a project's `grove.yaml` is instructions the owner gives
 every skill, so they reach agents working through Grove, including a
 session started on a claimed cycle, and no other session. The `target`
-in `grove.yaml` is read as this checkout and origin both hold it.
+in `grove.yaml` is read as this checkout and origin both hold it, or at
+the commit its caller names in `GROVE_AT`.
 
 ## Boundaries
 
