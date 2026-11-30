@@ -39,7 +39,32 @@ Check: the failure reads `GROVE_AT names no commit of this repository:
 
 ### T-02 — The project value gives task files, capabilities, requests and a cycle's readiness
 
-Status: not started
+Status: done
+
+`doc.Task.Files` is now `files` in JSON, omitted when empty. `doc.Meta`
+gains `Requests` (`requests`), and `parse` in `internal/doc/meta.go` takes
+it as a sequence of non-empty strings, reporting anything else with the
+line of its key; `loadChange` accepts it, and a cycle file does not.
+`pageChange` gains `capabilities` (`Change.Capabilities()`), and
+`pageCycle` gains `ready`, which is true when `runnable` finds nothing
+against the cycle, before `busy` reads `grove/runs`. `claimable`, `verdict`
+and `runs` are as they were. `internal/cli/page.html` is unchanged. The
+changes spec's Boundaries open with the sentence the proposal gives.
+
+Checks: `TestRequests` in `internal/doc/doc_test.go` (two strings, a
+scalar, an empty list, a list holding an empty string) and in
+`internal/cli/walkthrough_test.go`, `TestServe` (cycles K, M and N, and K
+in flight), `TestGroveAt` (T-01's files at an earlier commit) and
+`TestCheck` all pass. `go test ./...` passes.
+
+Check: `requests: []` is accepted and gives no `requests` key; the spec
+asks for "a list of strings none of them empty", which an empty list is,
+though `depends_on` refuses one.
+Check: a task in the value's `branches` rows gains `files` too, since it is
+the same `doc.Task`, as the open question recommends.
+Check: the unknown-field message for a change's `.grove.yaml` now lists
+`requests` among the fields it takes, so `TestCheck`'s expected line
+changed.
 
 ### T-03 — The reference, the guide to the project as data, the template and the walkthrough
 

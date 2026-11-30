@@ -2,6 +2,7 @@ package doc
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"testing/fstest"
 )
@@ -88,6 +89,25 @@ func TestOverlap(t *testing.T) {
 	} {
 		if got, back := Overlap(planned, c.b), Overlap(c.b, planned); got != c.want || back != c.want {
 			t.Errorf("Overlap(%q, %q) = %q, back %q, want %q", planned, c.b, got, back, c.want)
+		}
+	}
+}
+
+func TestRequests(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want []string
+		ok   bool
+	}{
+		{"requests: [https://github.com/acme/ledger/issues/7, SCRUM-6]", []string{"https://github.com/acme/ledger/issues/7", "SCRUM-6"}, true},
+		{"requests: 7", nil, false},
+		{"requests: []", nil, true},
+		{`requests: [SCRUM-6, ""]`, nil, false},
+	} {
+		var d Document
+		d.parse(".grove.yaml", []byte(c.src), nil, []string{"requests"})
+		if !slices.Equal(d.Meta.Requests, c.want) || (len(d.Diagnostics) == 0) != c.ok {
+			t.Errorf("%s: requests %q, diagnostics %v", c.src, d.Meta.Requests, d.Diagnostics)
 		}
 	}
 }

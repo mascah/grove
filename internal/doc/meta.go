@@ -28,7 +28,7 @@ func (d *Document) read(fsys fs.FS, required []string, optional ...string) (map[
 // field of required that is missing or empty, and every field that is
 // neither required nor optional, and returns the line of each field it set.
 // Every field is a scalar but depends_on and changes, lists of change IDs,
-// and unattended, a boolean.
+// requests, a list of strings, and unattended, a boolean.
 func (d *Document) parse(file string, src []byte, required, optional []string) map[string]int {
 	var root yaml.Node
 	if err := yaml.NewDecoder(bytes.NewReader(src)).Decode(&root); err != nil && !errors.Is(err, io.EOF) {
@@ -63,6 +63,13 @@ func (d *Document) parse(file string, src []byte, required, optional []string) m
 				} else {
 					lists[key.Value], lines[key.Value] = ids, key.Line
 				}
+			case key.Value == "requests":
+				var requests []string
+				if value.Kind != yaml.SequenceNode || value.Decode(&requests) != nil || slices.Contains(requests, "") {
+					d.report(file, key.Line, "requests: expected a list of requests, such as [https://github.com/acme/ledger/issues/7]")
+				} else {
+					lists[key.Value], lines[key.Value] = requests, key.Line
+				}
 			case key.Value == "unattended":
 				if value.Decode(&unattended) != nil {
 					d.report(file, key.Line, "unattended: expected true or false")
@@ -82,7 +89,7 @@ func (d *Document) parse(file string, src []byte, required, optional []string) m
 		}
 	}
 	d.Meta = Meta{Title: values["title"], Created: values["created"], Description: values["description"], Schema: values["schema"],
-		DependsOn: lists["depends_on"], Base: values["base"],
+		DependsOn: lists["depends_on"], Base: values["base"], Requests: lists["requests"],
 		Goal: values["goal"], Changes: lists["changes"], Planned: values["planned"], Unattended: unattended}
 	return lines
 }

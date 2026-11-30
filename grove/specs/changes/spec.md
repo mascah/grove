@@ -10,8 +10,9 @@ and the archive skill rely on it. "In flight", "a loose change" and
 
 ## Boundaries
 
-This covers `grove changes`, `grove changes --json` and `grove archive`'s
-refusal of a change that is neither finished nor dropped. How `grove
+This covers `grove changes`, `grove changes --json`, the `requests`
+field of a change's `.grove.yaml` and `grove archive`'s refusal of a
+change that is neither finished nor dropped. How `grove
 changes` shows a change's cycle belongs to
 [cycles](../cycles/spec.md), "Show cycles"; checking the fold before
 archiving belongs to [requirements](../requirements/spec.md).
