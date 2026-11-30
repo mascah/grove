@@ -210,7 +210,7 @@ func TestCheck(t *testing.T) {
 		"grove/specs/record-editing/spec.md:3: this heading belongs in a change spec; a maintained spec lists its requirements under ## Requirements\n" +
 		"grove/specs/untitled/spec.md: no \"# \" heading to give the spec its title\n" +
 		"grove/changes/261015-k3m9q-no-proposal/proposal.md: missing; it is the change's main document in schema default\n" +
-		"grove/changes/261015-p4x8d-extra-field/.grove.yaml:3: unknown field \"owner\"; this file takes title, created, schema, description, depends_on and base\n" +
+		"grove/changes/261015-p4x8d-extra-field/.grove.yaml:3: unknown field \"owner\"; this file takes title, created, schema, description, depends_on, base and requests\n" +
 		"grove/changes/261015-q7r2s-drifted/proposal.md:1: the first heading should be \"# New title\", the title in .grove.yaml\n" +
 		"grove/changes/no-id/: the folder name must start with a change ID, such as 261015-k3m9q\n"
 	if code != 1 || stdout.String() != want || stderr.String() != "grove: 10 problems found\n" {
@@ -2239,6 +2239,176 @@ func TestOriginTarget(t *testing.T) {
 	}
 }
 
+// TestGroveAt follows the walkthrough's "Reading at a commit": a clone
+// whose local main is behind origin's lists, implements and archives at the
+// commit GROVE_AT names, and claim reads the target it fetches.
+func TestGroveAt(t *testing.T) {
+	owner := setUp(t)
+	tmp := t.TempDir()
+	remote, clone, wt, c2 := filepath.Join(tmp, "remote.git"), filepath.Join(tmp, "clone"), filepath.Join(tmp, "wt"), filepath.Join(tmp, "c2")
+	git(t, owner, "clone", "-q", "--bare", owner, remote)
+	git(t, owner, "remote", "add", "origin", remote)
+	git(t, owner, "clone", "-q", remote, clone)
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "operator@example.com")
+	}
+	a := strings.TrimSpace(git(t, clone, "rev-parse", "main"))
+	keep := func(rule string) string {
+		return "### Requirement: Keep a category\n\nWhen a user " + rule + ", the system shall keep its category.\n\n#### Scenario: Kept\n\n- THEN it is kept\n\n"
+	}
+	// D is archived, then its requirement reworded on the target.
+	maintain(t, owner, keep("edits a record"))
+	commitAll(t, owner, "Record editing")
+	d, dDir := approve(t, owner, "d", "Keep older categories", "")
+	os.WriteFile(filepath.Join(dDir, "specs/record-editing/spec.md"), []byte("# Changes to record-editing\n\n## MODIFIED Requirements\n\n"+keep("edits an older record")), 0o644)
+	commitAll(t, owner, "Revise "+d)
+	finish(t, owner, "impl-d", d, dDir, keep("edits an older record"))
+	maintain(t, owner, keep("edits a record made before"))
+	commitAll(t, owner, "Reconcile record editing")
+	c, cDir := approve(t, owner, "c", "Allow editing older records", "")
+	os.WriteFile(filepath.Join(cDir, "tasks.md"), []byte("## T-01 — Edit\n\nFiles: `ledger/cli.py`\n"), 0o644)
+	commitAll(t, owner, "Tasks for "+c)
+	git(t, owner, "push", "-q", "origin", "main")
+	b := strings.TrimSpace(git(t, owner, "rev-parse", "main"))
+
+	git(t, clone, "fetch", "-q")
+	t.Chdir(clone)
+	for _, at := range []string{"", b} {
+		if t.Setenv("GROVE_AT", at); strings.Contains(grove(t, "changes"), c) != (at == b) {
+			t.Errorf("GROVE_AT=%q: changes printed %q", at, grove(t, "changes"))
+		}
+	}
+	git(t, clone, "worktree", "add", "-q", "-b", "impl", wt, b)
+	t.Chdir(wt)
+	if out := grove(t, "instructions", "implement", "--runner", c); !strings.Contains(out, "You are implementing approved change "+c+`, "Allow editing older records", as main@`+b[:7]+" holds it") {
+		t.Errorf("implement instructions at %s:\n%.1000s", b[:7], out)
+	}
+	git(t, owner, "clone", "-q", remote, c2)
+	t.Setenv("GROVE_AT", a)
+	claims(t, remote, c2, c+"\n", "^$", c)
+
+	t.Chdir(wt)
+	rel := strings.TrimPrefix(cDir, owner+"/")
+	os.WriteFile(filepath.Join(wt, rel, "implementation.md"), []byte("## T-01\n\nStatus: done\n"), 0o644)
+	maintain(t, wt, keep("edits a record made before")+olderEdits)
+	// From the local main, D counts as archived on the branch.
+	t.Setenv("GROVE_AT", "")
+	var stdout, stderr strings.Builder
+	if code := run([]string{"archive", c}, &stdout, &stderr); code != 1 || stdout.String() != "grove/specs/record-editing/spec.md:5: requirement \"Keep a category\" is not as "+d+" gives it\n" {
+		t.Errorf("archive from the local main: status %d, %q, %q", code, stdout.String(), stderr.String())
+	}
+	t.Setenv("GROVE_AT", b)
+	grove(t, "archive", c)
+	commitAll(t, wt, "Implement "+c)
+	git(t, wt, "push", "-q", "origin", "impl:main")
+
+	type row struct {
+		ID, State string
+		Tasks     []struct{ Files []string }
+	}
+	var v struct {
+		Commit  string
+		Changes []row
+	}
+	out := grove(t, "changes", "--json")
+	json.Unmarshal([]byte(out), &v)
+	if i := slices.IndexFunc(v.Changes, func(ch row) bool { return ch.ID == c }); v.Commit != b || i < 0 || v.Changes[i].State != "approved" || !reflect.DeepEqual(v.Changes[i].Tasks[0].Files, []string{"ledger/cli.py"}) {
+		t.Errorf("changes --json at %s:\n%.2000s", b[:7], out)
+	}
+	url, _ := serving(t, "--addr", "127.0.0.1:0")
+	_, served := get(t, strings.TrimSpace(url)+"api/project")
+	var printed, page map[string]any
+	json.Unmarshal([]byte(out), &printed)
+	json.Unmarshal([]byte(served), &page)
+	delete(printed, "read")
+	delete(page, "read")
+	if !reflect.DeepEqual(printed, page) {
+		t.Errorf("/api/project differs from changes --json at %s:\n%s", b[:7], served)
+	}
+
+	t.Setenv("GROVE_AT", "nonesuch")
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"check"}, &stdout, &stderr); code != 1 || stdout.String() != "" || stderr.String() != "grove: GROVE_AT names no commit of this repository: \"nonesuch\"\n" {
+		t.Errorf("check with GROVE_AT=nonesuch: status %d, %q, %q", code, stdout.String(), stderr.String())
+	}
+
+	// A local main ahead of origin, a requirement reworded there: unnamed,
+	// archive measures from it.
+	os.Unsetenv("GROVE_AT")
+	t.Chdir(owner)
+	git(t, owner, "pull", "-q", "origin", "main")
+	maintain(t, owner, keep("edits any record")+olderEdits)
+	commitAll(t, owner, "Reword record editing")
+	g, gDir := approve(t, owner, "g", "Edit older records again", "")
+	git(t, owner, "switch", "-q", "-c", "impl-g")
+	os.WriteFile(filepath.Join(gDir, "implementation.md"), []byte("## T-01\n\nStatus: done\n"), 0o644)
+	grove(t, "archive", g)
+}
+
+// TestRequests follows the walkthrough's "What a change plans": the
+// project value gives each task's files, each change's capabilities and the
+// requests a change names, which gate nothing.
+func TestRequests(t *testing.T) {
+	dir := setUp(t)
+	if out := grove(t, "instructions", "propose"); !strings.Contains(out, "\n# requests: [<what asked for this change, such as an issue's URL; optional>]\n") {
+		t.Errorf("the .grove.yaml template shows no requests:\n%.3000s", out)
+	}
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git(t, dir, "clone", "-q", "--bare", dir, remote)
+	git(t, dir, "remote", "add", "origin", remote)
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "operator@example.com")
+	}
+	c, cDir := approve(t, dir, "c", "Allow editing older records", "")
+	os.WriteFile(filepath.Join(cDir, "tasks.md"), []byte("## T-01 — Edit\n\nFiles: `ledger/cli.py`, `tests/`\n"), 0o644)
+	d, dDir := approve(t, dir, "d", "Add ledger delete ID", "")
+	os.RemoveAll(filepath.Join(dDir, "specs"))
+	commitAll(t, dir, "Tasks for "+c+", no change spec for "+d)
+	git(t, dir, "push", "-q", "origin", "main")
+	listed := grove(t, "changes")
+	meta := filepath.Join(cDir, ".grove.yaml")
+	os.WriteFile(meta, []byte(read(t, meta)+"requests: [\"https://github.com/acme/ledger/issues/7\", \"SCRUM-6\"]\n"), 0o644)
+	commitAll(t, dir, "Requests for "+c)
+	git(t, dir, "push", "-q", "origin", "main")
+	if got := grove(t, "check"); got != "No problems in grove/.\n" {
+		t.Errorf("check printed %q", got)
+	}
+	var v struct {
+		Changes []map[string]any
+	}
+	out := grove(t, "changes", "--json")
+	json.Unmarshal([]byte(out), &v)
+	got := map[string]map[string]any{}
+	for _, ch := range v.Changes {
+		got[ch["id"].(string)] = ch
+	}
+	want := func(id, key string, value any) {
+		t.Helper()
+		if js, _ := json.Marshal(got[id][key]); string(js) != fmt.Sprint(value) {
+			t.Errorf("%s's %s is %s, want %v", id, key, js, value)
+		}
+	}
+	want(c, "tasks", `[{"files":["ledger/cli.py","tests/"],"id":"T-01","title":"Edit"}]`)
+	want(c, "capabilities", `["record-editing"]`)
+	want(c, "requests", `["https://github.com/acme/ledger/issues/7","SCRUM-6"]`)
+	want(d, "capabilities", "null")
+	want(d, "requests", "null")
+	if files := got[c]["files"].([]any); len(files) != 4 || files[0] != strings.TrimPrefix(cDir, dir+"/grove/")+"/.grove.yaml" {
+		t.Errorf("%s's own files are %v", c, files)
+	}
+	if after := grove(t, "changes"); after != listed {
+		t.Errorf("requests change grove changes: %q, was %q", after, listed)
+	}
+	claims(t, remote, dir, c+"\n", "^$", c)
+
+	e, eDir := propose(t, dir, "e", "Import records from a CSV", "requests: 7\n")
+	var stdout, stderr strings.Builder
+	if code := run([]string{"check"}, &stdout, &stderr); code != 1 || stdout.String() != "grove/changes/"+filepath.Base(eDir)+"/.grove.yaml:3: requests: expected a list of requests, such as [https://github.com/acme/ledger/issues/7]\n" {
+		t.Errorf("check of %s: status %d, %q, %q", e, code, stdout.String(), stderr.String())
+	}
+}
+
 // serving starts grove serve with args in the working directory and
 // returns what it printed first, and its error once it stops.
 func serving(t *testing.T, args ...string) (string, <-chan string) {
@@ -2383,16 +2553,16 @@ func TestServe(t *testing.T) {
 	for _, cy := range v.Cycles {
 		verdicts[cy.ID] = cy
 	}
-	if cy := verdicts[k]; strings.Join(cy.Changes, " ") != a+" "+b || !cy.Runs || !cy.Claimable || cy.Verdict != "grove claim would claim it" || len(v.Runs) != 0 {
+	if cy := verdicts[k]; strings.Join(cy.Changes, " ") != a+" "+b || !cy.Ready || !cy.Runs || !cy.Claimable || cy.Verdict != "grove claim would claim it" || len(v.Runs) != 0 {
 		t.Errorf("cycle K: %+v", cy)
 	}
 	if cy := verdicts[l]; cy.Runs || !strings.HasPrefix(cy.Verdict, c+" waits on "+d) {
 		t.Errorf("cycle L: %+v", cy)
 	}
-	if cy := verdicts[m]; strings.Join(cy.Stale, " ") != d || !strings.Contains(cy.Verdict, "stale, since "+d+" changed") {
+	if cy := verdicts[m]; cy.Ready || strings.Join(cy.Stale, " ") != d || !strings.Contains(cy.Verdict, "stale, since "+d+" changed") {
 		t.Errorf("cycle M: %+v", cy)
 	}
-	if cy := verdicts[n]; !cy.Done || strings.Join(cy.Archived, " ") != f {
+	if cy := verdicts[n]; cy.Ready || !cy.Done || cy.Verdict != "cycle "+n+" is done" || strings.Join(cy.Archived, " ") != f {
 		t.Errorf("cycle N: %+v", cy)
 	}
 
@@ -2421,7 +2591,7 @@ func TestServe(t *testing.T) {
 	}
 	first := record("261105-r0000", k, `"`+a+`","`+b+`"`, "")
 	cy, recs := claimed()
-	if cy.Runs || cy.Claimable || cy.Verdict != k+" is in flight in attempt 261105-r0000, which h2.example started at 2026-11-05T09:00:00Z on branch grove/261105-r0000" ||
+	if !cy.Ready || cy.Runs || cy.Claimable || cy.Verdict != k+" is in flight in attempt 261105-r0000, which h2.example started at 2026-11-05T09:00:00Z on branch grove/261105-r0000" ||
 		len(recs) != 1 || !recs[0].InFlight || recs[0].Host != "h2.example" || recs[0].Cycle != k || recs[0].Branch != "grove/261105-r0000" || recs[0].Started.IsZero() || recs[0].Moved <= "2026-11-05" ||
 		git(t, dir, "for-each-ref", "refs/heads/grove") != "" {
 		t.Errorf("cycle K claimed elsewhere: %+v, runs %+v", cy, recs)

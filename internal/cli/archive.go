@@ -22,6 +22,15 @@ func archive(stdout io.Writer, id string) error {
 	if err != nil {
 		return err
 	}
+	// Unnamed, the local target: one ahead of origin is where the branch
+	// left it, though the other reads step back from it.
+	from, err := atNamed(p)
+	if from == "" && err == nil {
+		from = "refs/heads/" + p.Target
+	}
+	if err != nil {
+		return err
+	}
 	root := filepath.Join(p.Top, p.Root)
 	c, _, err := change(os.DirFS(root), p.instruct().Layout, id)
 	if err != nil {
@@ -33,7 +42,7 @@ func archive(stdout io.Writer, id string) error {
 		}
 	}
 	if !c.Dropped {
-		ds, err := fold(p, os.DirFS(root), c)
+		ds, err := fold(p, from, os.DirFS(root), c)
 		if err != nil {
 			return err
 		}
@@ -64,10 +73,10 @@ type given struct {
 
 // fold returns a problem for each requirement of a maintained spec c has a
 // change spec for, in root, that is not what it should be, whitespace aside:
-// its text where this branch left the target, then what each change archived
+// its text where this branch left from, the target, then what each change archived
 // on this branch since then gives it, then what c gives it.
-func fold(p project, root fs.FS, c *doc.Change) ([]doc.Diagnostic, error) {
-	left, err := gitx.Run(p.Top, "merge-base", "HEAD", "refs/heads/"+p.Target)
+func fold(p project, from string, root fs.FS, c *doc.Change) ([]doc.Diagnostic, error) {
+	left, err := gitx.Run(p.Top, "merge-base", "HEAD", from)
 	if err != nil {
 		return nil, err
 	}

@@ -60,11 +60,34 @@ func (p project) instruct() instruct.Project {
 // the working tree's schemas, so that a schema drafted on a branch works for
 // instructions, check and review.
 func (p project) agreed() (instruct.Project, error) {
-	commit, err := gitx.ResolveBranch(p.Top, p.Target)
+	commit, err := p.target()
 	if err != nil {
 		return p.instruct(), err
 	}
 	return p.load(commit, false)
+}
+
+// target returns the commit every read of the target's documents but
+// claim's is at: the one GROVE_AT names, or else the newest this checkout
+// and origin both hold.
+func (p project) target() (string, error) {
+	if commit, err := atNamed(p); commit != "" || err != nil {
+		return commit, err
+	}
+	return gitx.ResolveBranch(p.Top, p.Target)
+}
+
+// atNamed returns the commit GROVE_AT names, or "" where it is unset or empty.
+func atNamed(p project) (string, error) {
+	at := os.Getenv("GROVE_AT")
+	if at == "" {
+		return "", nil
+	}
+	commit, err := gitx.Commit(p.Top, at)
+	if err != nil {
+		return "", fmt.Errorf("GROVE_AT names no commit of this repository: %q", at)
+	}
+	return commit, nil
 }
 
 // at returns commit and the documents it holds, read with the schemas it

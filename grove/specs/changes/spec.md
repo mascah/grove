@@ -10,8 +10,9 @@ and the archive skill rely on it. "In flight", "a loose change" and
 
 ## Boundaries
 
-This covers `grove changes`, `grove changes --json` and `grove archive`'s
-refusal of a change that is neither finished nor dropped. How `grove
+This covers `grove changes`, `grove changes --json`, the `requests`
+field of a change's `.grove.yaml` and `grove archive`'s refusal of a
+change that is neither finished nor dropped. How `grove
 changes` shows a change's cycle belongs to
 [cycles](../cycles/spec.md), "Show cycles"; checking the fold before
 archiving belongs to [requirements](../requirements/spec.md).
@@ -205,6 +206,90 @@ without its HTML comments.
 - WHEN the owner runs `grove changes`
 - THEN C's line ends `waits on A  in cycle K  open questions`
 
+### Requirement: Give what each change plans
+
+When the owner runs `grove changes --json`, the system shall give each
+task `files`, the paths its `Files:` line names in the order it names
+them, and each change `capabilities`, the capabilities it has a change
+spec for, sorted, leaving out either where there is none.
+
+#### Scenario: Files and a capability
+
+- GIVEN the target approves change C, whose T-01 names `ledger/cli.py` and
+  `tests/`, with a change spec for `record-editing`
+- WHEN the owner runs `grove changes --json`
+- THEN C's T-01 has `files` `["ledger/cli.py", "tests/"]`, C's
+  `capabilities` is `["record-editing"]`, and C's own `files` still lists
+  its documents
+
+#### Scenario: No change spec
+
+- GIVEN the target approves change D, which has no change spec
+- WHEN the owner runs `grove changes --json`
+- THEN D has no `capabilities` key
+
+### Requirement: Say whether a cycle is ready, whatever is claimed
+
+When the owner runs `grove changes --json`, the system shall give each
+cycle `ready`, true when the target as the command reads it holds it as a
+buildable cycle (runs spec), whatever `grove/runs` records; and where
+`ready` is false, the cycle's `verdict` shall say why.
+
+#### Scenario: A buildable cycle in flight
+
+- GIVEN buildable cycle K, and a record on `grove/runs` that names K, whose
+  members the target does not hold archived
+- WHEN the owner runs `grove changes --json`
+- THEN K's `ready` is true and its `claimable` is false
+
+#### Scenario: A stale plan
+
+- GIVEN cycle M, whose member D changed on the target since M's plan
+- WHEN the owner runs `grove changes --json`
+- THEN M's `ready` is false, and its `verdict` says it is stale and names
+  D
+
+#### Scenario: A cycle done
+
+- GIVEN cycle N, every member archived
+- WHEN the owner runs `grove changes --json`
+- THEN N's `ready` is false and its `verdict` says it is done
+
+### Requirement: A change names the requests it answers
+
+Where a change's `.grove.yaml` holds `requests`, a list of strings none of
+them empty, the system shall accept it in `grove check` and give it as the
+change's `requests` in `grove changes --json`, reading nothing else from
+it; and `grove check` shall report a `requests` that is anything else.
+
+#### Scenario: Two requests
+
+- GIVEN the target approves change C, whose `.grove.yaml` holds `requests:
+  ["https://github.com/acme/ledger/issues/7", "SCRUM-6"]`
+- WHEN the owner runs `grove check` and `grove changes --json`
+- THEN `grove check` reports nothing for the field, and C's `requests`
+  holds those two strings in that order
+
+#### Scenario: None
+
+- GIVEN change D's `.grove.yaml` holds no `requests`
+- WHEN the owner runs `grove changes --json`
+- THEN D has no `requests` key
+
+#### Scenario: Not a list
+
+- GIVEN change E's `.grove.yaml` holds `requests: 7`
+- WHEN the owner runs `grove check`
+- THEN it reports the file at that line, saying `requests` expects a list
+  of requests, and exits non-zero
+
+#### Scenario: A request gates nothing
+
+- GIVEN loose change C waits on nothing, no change is in flight, and C's
+  `requests` names an issue that does not exist
+- WHEN the owner runs `grove changes` and `grove claim <C>`
+- THEN C's line is as it would be with no `requests`, and C is claimed
+
 ## Known discrepancies
 
 None recorded.
@@ -219,3 +304,4 @@ None.
 - [261108-7grt3](../../changes/archive/261108-7grt3-the-project-as-json/) The project as JSON
 - [261108-cns75](../../changes/archive/261108-cns75-show-what-is-undecided-and-blocked/) Show what is undecided and blocked
 - [261122-7vht2](../../changes/archive/261122-7vht2-claim-a-change-by-name/) Claim a change by name, and more than one piece of work at once
+- [261130-3fam2](../../changes/archive/261130-3fam2-a-caller-names-the-commit/) A caller names the commit Grove reads, and the project value says what each change plans

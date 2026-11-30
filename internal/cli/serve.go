@@ -45,6 +45,9 @@ func serve(stdout io.Writer, addr string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := atNamed(p); err != nil {
+		return err
+	}
 	if host, _, err := net.SplitHostPort(addr); err != nil || !loopback(host) {
 		return errors.New("--addr must be a loopback address and port, such as 127.0.0.1:7070")
 	}
@@ -95,11 +98,12 @@ type value struct {
 // pageChange is a change as grove changes --json gives it.
 type pageChange struct {
 	*doc.Change
-	Cycle     string   `json:"cycle,omitempty"`     // the cycle not done that lists it
-	Ready     bool     `json:"ready"`               // approved and waiting on nothing
-	Claimable *bool    `json:"claimable,omitempty"` // for a loose change, grove claim given its ID would claim it
-	Verdict   string   `json:"verdict,omitempty"`   // for a loose change, what grove claim given its ID would do, or why not
-	Files     []string `json:"files"`               // its documents, from the root
+	Cycle        string   `json:"cycle,omitempty"`        // the cycle not done that lists it
+	Ready        bool     `json:"ready"`                  // approved and waiting on nothing
+	Claimable    *bool    `json:"claimable,omitempty"`    // for a loose change, grove claim given its ID would claim it
+	Verdict      string   `json:"verdict,omitempty"`      // for a loose change, what grove claim given its ID would do, or why not
+	Files        []string `json:"files"`                  // its documents, from the root
+	Capabilities []string `json:"capabilities,omitempty"` // those it has a change spec for
 }
 
 type pageCycle struct {
@@ -115,6 +119,7 @@ type pageCycle struct {
 	Stale      []string `json:"stale,omitempty"` // members changed on the target since the plan
 	Unattended bool     `json:"unattended"`
 	Done       bool     `json:"done"`
+	Ready      bool     `json:"ready"`     // buildable, whatever grove/runs records
 	Claimable  bool     `json:"claimable"` // grove claim given its ID would claim it
 	Runs       bool     `json:"runs"`      // claimable, and no change is in flight
 	Verdict    string   `json:"verdict"`   // what grove claim given its ID would do with it, or why not
@@ -178,7 +183,7 @@ func (s *server) project(w http.ResponseWriter, r *http.Request) {
 func (s *server) value() (*value, error) {
 	p := s.p
 	p.plans = map[*doc.Cycle][]string{}
-	commit, err := gitx.ResolveBranch(p.Top, p.Target)
+	commit, err := p.target()
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +231,7 @@ func (s *server) value() (*value, error) {
 	last := newest(recs, flight)
 	for _, ch := range slices.Concat(c.Changes, c.Archived) {
 		row := *ch // runnable below rewrites WaitsOn of a member waiting outside its cycle
-		pc := pageChange{Change: &row, Ready: ch.State == "approved" && len(ch.WaitsOn) == 0, Files: ch.Files}
+		pc := pageChange{Change: &row, Ready: ch.State == "approved" && len(ch.WaitsOn) == 0, Files: ch.Files, Capabilities: ch.Capabilities()}
 		for _, cy := range c.Cycles {
 			if !cy.Done && slices.Contains(cy.Meta.Changes, ch.ID) {
 				pc.Cycle = cy.ID
@@ -256,7 +261,7 @@ func (s *server) value() (*value, error) {
 			pc.Stale, _ = changedSincePlan(p, commit, c, cy) // an error is runnable's to give as the verdict
 		}
 		ordered, err := runnable(p, ip, cy)
-		if err == nil {
+		if pc.Ready = err == nil; err == nil {
 			err = busy(p, c, cy.ID, ordered, flight)
 		}
 		if err != nil {
@@ -500,7 +505,7 @@ func (s *server) doc(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		if ref == "" {
-			ref, err = gitx.ResolveBranch(s.p.Top, s.p.Target)
+			ref, err = s.p.target()
 		}
 		var out string
 		if err == nil {

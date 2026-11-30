@@ -44,6 +44,7 @@ type Meta struct {
 	Schema      string   `json:"schema,omitempty"`
 	DependsOn   []string `json:"depends_on,omitempty"` // the changes this one waits on
 	Base        string   `json:"base,omitempty"`       // the target commit this change was proposed from
+	Requests    []string `json:"requests,omitempty"`   // what asked for the change, which Grove prints and reads nothing else from
 
 	// A cycle's, which grove changes --json does not print.
 	Goal       string   `json:"-"`
@@ -89,8 +90,8 @@ type Task struct {
 	ID     string            `json:"id"`
 	Title  string            `json:"title"`
 	Status string            `json:"status,omitempty"`
-	Files  []string          `json:"-"` // the repo-relative paths its Files: line names, a folder ending in /
-	Also   map[string]string `json:"-"` // path → reason, from its Also changed: lines in implementation.md
+	Files  []string          `json:"files,omitempty"` // the repo-relative paths its Files: line names, a folder ending in /
+	Also   map[string]string `json:"-"`               // path → reason, from its Also changed: lines in implementation.md
 }
 
 // Cycle is one cycle file: approved changes the owner means to build
@@ -376,7 +377,7 @@ func loadChange(fsys fs.FS, name string, layout Layout) (*Change, error) {
 	if ch.ID == "" {
 		ch.report(ch.Dir+"/", 0, "the folder name must start with a change ID, such as 261015-k3m9q")
 	}
-	lines, err := ch.read(fsys, []string{"title", "created"}, "schema", "description", "depends_on", "base")
+	lines, err := ch.read(fsys, []string{"title", "created"}, "schema", "description", "depends_on", "base", "requests")
 	if err != nil {
 		return nil, err
 	}

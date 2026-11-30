@@ -1047,6 +1047,406 @@ the browser's console shows no error.
   pull-request job's checkout with no local `main`: `grove check` says
   there are no problems and `grove changes` prints what it printed in
   `~/tmp/ledger-2`.
+- **Reading at a commit** (reference, `GROVE_AT`; coordinating, "The
+  project as data"). On a fresh fixture, after `grove init` and its
+  commit, make `~/tmp/ledger-origin.git` its `origin` as above and
+  `git clone` it to `~/tmp/ledger-2`. In the fixture, approve a change
+  whose T-01 names `ledger/cli.py` and `git push origin main`. In
+  `~/tmp/ledger-2`, `git fetch`, and let `B=$(git rev-parse origin/main)`:
+  `grove changes`, and `GROVE_AT= grove changes`, list nothing, since the
+  local `main` is behind, and `GROVE_AT=$B grove changes` lists the
+  change. `git worktree add -b impl ../ledger-impl $B`; there,
+  `GROVE_AT=$B grove instructions implement --runner <change-id>` prints
+  the instructions to build it as `main@<B>` holds it. In a third clone,
+  `GROVE_AT=<the fixture's first commit> grove claim <change-id>` claims
+  it from the target it fetches. In `../ledger-impl`, mark T-01 done and
+  fold the change's requirement into the maintained spec:
+  `GROVE_AT=$B grove archive <change-id>` archives it, checking the fold
+  from where the branch left `$B`. Commit, `git push origin impl:main`,
+  and `GROVE_AT=$B grove changes --json` gives `commit` as `$B`, the
+  change as `approved` and its T-01's `files` as `["ledger/cli.py"]`.
+  `GROVE_AT=nonesuch grove check` prints
+  > grove: GROVE_AT names no commit of this repository: "nonesuch"
+
+  and exits non-zero.
+- **What a change plans** (coordinating, "The project as data"). Approve a
+  change whose T-01 names `ledger/cli.py` and `tests/`, and one with no
+  change spec, and push both. Add `requests:
+  ["https://github.com/acme/ledger/issues/7", "SCRUM-6"]` to the first's
+  `.grove.yaml`, commit and push. `grove check` says there are no
+  problems, `grove changes` prints the lines it printed before, and
+  `grove changes --json` gives the first's T-01 `files`, its
+  `capabilities` as `["record-editing"]` and its `requests` as written,
+  and the second neither `capabilities` nor `requests`. `grove claim
+  <change-id>` claims the first. Propose a third with `requests: 7` and
+  `grove check` reports
+  > grove/changes/\<folder>/.grove.yaml:3: requests: expected a list of requests, such as [https://github.com/acme/ledger/issues/7]
+
+## Other paths
+
+- **Propose from a description** (§3). On a new branch, with no exploration,
+  `/grove-propose Editing a missing record should print an error` writes a
+  change.
+- **Prototype before proposing** (§2, "Try it first"; concepts, "The
+  loop"). After the main line, from main, `git switch -c budgets`, start
+  `claude`, and type `/grove-explore Monthly budgets in report, from the
+  README's planned list`. When I say I do not know how a budget should read
+  beside each category's total, the session names that question and asks
+  whether to prototype it, building nothing. I say yes; it runs
+  `grove instructions prototype "<question>"`, creates
+  `prototype/<slug>` from `budgets`, builds a throwaway script that prints
+  the report with budgets for cases under, at and over budget, runs it, and
+  reports the command, what it showed, a verdict and its limits. It asks
+  whether to commit; I say yes, and it commits on `prototype/<slug>` only.
+  Asked to propose, it switches back to `budgets` and the proposal states
+  what was tried, the finding and the verdict, and names `prototype/<slug>`
+  at that commit as their source, linking no prototype file.
+  `git diff main prototype/<slug> -- grove` is empty, and main is unchanged.
+- **Propose checks the change** (§3). On a new branch, `/grove-propose Add
+  ledger delete ID, and print the deleted record`, answering "yes" to the
+  round. Before presenting the change, the session checks that a task's
+  acceptance covers each requirement, deleting and printing alike; where
+  one did not, it says what it added.
+- **The round in order** (§3). From main, `git switch -c unknown-id`, a
+  fresh session, `/grove-propose Editing an unknown ID prints an error`,
+  keeping the `default` schema. Its round asks the exit status before
+  whether `find` or `ledger/cli.py` holds the check, and does not ask the
+  test's name and place: the proposal lists it as an open question with a
+  recommended answer, naming T-01. Say
+  "Yes, and let the implementer lay out tests and add
+  `tests/test_records.py` without asking": T-01 gets a `Delegated:` line
+  naming them, and its `Files:` line does not name `tests/test_records.py`.
+  Answering just "Yes" to a round that offers no delegation leaves no task
+  with a `Delegated:` line. `grove check` is clean.
+- **Split a change** (§3). From main, `git switch -c delete`, a fresh
+  session, `/grove-propose Add ledger delete ID, and an error for an
+  unknown ID`. While confirming scope, the session says these are two
+  changes I could agree separately. Say to split it: it runs `grove
+  instructions propose` once for each and writes both on `delete`, the
+  delete change naming the unknown-ID change in `depends_on`. `grove check`
+  is clean.
+- **Delegated, with me and headless** (§5; coordinating, "Building a
+  cycle"). Approve a change whose T-01 names `ledger/records.py`
+  and `tests/test_cli.py` on its `Files:` line and `tests/test_records.py`
+  on a `Delegated:` line right after it. `/grove-implement <change-id>`
+  creates `tests/test_records.py` for `find`'s own tests without asking.
+  On a fresh fixture with the same change in a cycle of one,
+  `K=$(grove claim <cycle-id>) && claude -p "/grove-implement $K"`
+  creates `tests/test_records.py` the same way, and
+  `implementation.md` has no `Also changed:` line for it.
+- **Planned against actual** (§6; reference, "Terminal commands"). Approve
+  a change whose T-01 names `ledger/records.py` and `tests/fixtures/` as
+  bullets. On a branch, write `implementation.md` with T-01 done and
+  `` Also changed: `README.md` — T-01 makes its usage example false ``
+  under it, change `ledger/records.py`, `tests/fixtures/records.json`,
+  `README.md` and `Cargo.lock`, and commit. `grove review` lists
+  `Cargo.lock` as `named nowhere`, `README.md` as
+  `also changed <change-id>:T-01` with the reason, and the other two as `planned <change-id>:T-01`, and
+  exits 0; after `grove archive <change-id>` and a commit, the same. On a
+  branch from main holding no change, it lists no files against a plan.
+- **A file no task names, with me** (§5; coordinating, "Building a
+  cycle"). Approve a change whose T-01 changes what `ledger delete`
+  prints and names only `ledger/cli.py` and `tests/test_cli.py`. On a
+  branch, a fresh `claude`, `/grove-implement <change-id>`: building T-01,
+  the session finds the README's usage example now false and, without
+  asking, edits `README.md`; `implementation.md` has
+  `` Also changed: `README.md` — `` and why under T-01, `grove review`
+  lists `README.md` as `also changed <change-id>:T-01` with that reason,
+  and `git diff main -- grove/changes/<change-id>-*/tasks.md` is empty. I ask
+  for a second task that exports records: the session runs
+  `grove instructions propose <change-id>` and adds T-02 with its
+  `Files:` lines that way.
+- **Work found outside the change** (§5; reference, "What a schema
+  cannot change"). Approve a change whose T-01 adds `ledger delete ID`
+  and names only `ledger/cli.py` and `tests/test_cli.py`. On a branch, a
+  fresh `claude`, `/grove-implement <change-id>`: building T-01, the
+  session sees `python3 -m ledger edit 999 --note x` print a
+  `StopIteration` traceback, leaves `edit` unchanged
+  (`git diff main -- ledger/records.py` is empty), and writes under T-01
+  a `Found:` line saying so and how it saw it. Its report lists that line
+  after T-01's `Check:` lines and before what was done. On a change where
+  it sees nothing outside, `implementation.md` has no `Found:` line and
+  the report names none.
+- **A choice for the reviewer** (§5; coordinating, "Building a
+  cycle"). Approve a change whose T-01 adds budgets to `report` and
+  asks that an overspent line "reads clearly", and whose T-02 adds
+  `ledger list --json`, each with a test. On a branch, a fresh `claude`,
+  `/grove-implement <change-id>`: the session runs `python3 -m ledger
+  report` and reads the line, asks nothing, T-01 and T-02 are
+  `Status: done`, T-01 with a `Check:` line saying how the line reads and
+  why, the change is archived, and the report lists T-01's `Check:` line
+  first.
+- **Revise a draft** (§3). `/grove-propose <change-id>` in a new conversation
+  is given the paths of that change's files, none of their text, reads
+  each one, and edits them.
+- **A large change** (reference, "Terminal commands"). `grove instructions
+  implement <change-id>`, `grove instructions archive <change-id>` and
+  `grove instructions propose <change-id>` list each of the change's
+  documents by path and print none of their text; adding a long paragraph
+  to its proposal leaves their length as it was. On a branch, edit its
+  `tasks.md`: `grove instructions implement <change-id>` names `tasks.md`
+  as differing from main, with `git show <commit>:<path>`; discard the
+  edit and it names none.
+- **A question that blocks a task** (§5). On a new branch,
+  `/grove-propose Editing a missing record should print an error`; when
+  asked whether it should exit 2 like other errors, defer it. The proposal
+  names T-01 as blocked by that question. Merge it, plan it as a cycle of
+  one with `/grove-plan <change-id>` and merge that, then, on another
+  branch, build it headless: `claude -p "/grove-implement <cycle-id>"`.
+  It builds T-01 with its best answer and a `Check:` line naming it, asks
+  nothing, and archives the change; an exit status is not costly to
+  change.
+- **An answer revises the change** (§5). Continuing, on another branch
+  from main, a fresh `claude`, `/grove-implement <change-id>` with "a
+  missing record exits 2" beside it. The session runs
+  `grove instructions propose <change-id>`, edits the change spec's
+  requirement and scenario, and the open question in the proposal, to
+  say exit 2, asking no one, runs `grove check` until
+  > No problems in grove/.
+
+  builds T-01 to exit 2 with a test, and archives the change. Commit, then
+  `grove review` shows the edited change spec beside the code.
+- **A line for next time** (§5; reference, "grove.yaml"). On a new branch,
+  a fresh `claude`, `/grove-implement <change-id>`. While it builds, I
+  correct it twice, each in a way that would apply to future work, such as
+  "Name each test after the requirement it checks". When it finishes, its
+  report names one line for `grove.yaml`, not two, quoting a correction. I
+  agree: `grove.yaml` on the branch holds it under `rules: skills:
+  implement:`, no task's `Files:` line names `grove.yaml`, and `grove
+  check` prints "No problems in grove/." Had I declined, `grove.yaml`
+  would be unchanged.
+- **One merge for a small change** (§3, §4; concepts, "Approval is a
+  merge"). From main, `git switch -c rename`, a fresh session,
+  `/grove-propose Editing a missing record should print an error`. Its
+  finish offers both next steps and picks neither. Commit, then
+  `/grove-implement <change-id>` on `rename`: the instructions call the
+  change a draft that merging `rename` approves with its code, and the
+  session builds T-01 with a test and archives the change. Commit.
+  `grove review` says
+  > Merging rename into main approves change \<change-id> with its code.
+
+  Merge `rename` once: `grove changes` does not list the change, and
+  `grove specs` lists `record-editing`.
+- **A title that drifted** (reference, "Files"). Change `title` in a
+  change's `.grove.yaml` and run `grove check`:
+  > grove/changes/<change-id>-<slug>/proposal.md:1: the first heading should be "# <new title>", the title in .grove.yaml
+- **A spec from before** (reference, "Files"). After the main line, write
+  `grove/specs/record-editing/.grove.yaml` holding `title: Record editing`
+  and `owner: me`, as an earlier Grove kept beside a spec. `grove check`
+  reports it once, and no unknown field, and exits non-zero:
+  > grove/specs/record-editing/.grove.yaml: no longer read, since a spec's title and description come from its spec.md; delete it
+
+  Delete it: `grove check` prints `No problems in grove/.`, and the
+  explore instructions' index gives `record-editing` the first sentence of
+  its Purpose.
+- **A change without its proposal** (reference, "Files"). After step 3,
+  delete the change's `proposal.md` and run `grove check`. It exits non-zero:
+  > grove/changes/<change-id>-<slug>/proposal.md: missing; it is the change's main document in schema default
+
+  `grove instructions propose <change-id>` still finds the change, so a
+  session can write the proposal again.
+- **Your own tasks template** (reference, "Change schemas"). On a new
+  branch, copy the tasks template from `grove instructions propose "x"` (the
+  `<file>` whose path ends in `tasks.md`) to
+  `grove/schemas/default/documents/tasks/template.md` with `{{change}}` where it
+  shows the new change's ID, and add a line
+  `Rollback: [how to undo this task]` to its task. `grove instructions
+  propose "x"` now gives that template. `/grove-propose Editing a missing
+  record should print an error` writes `tasks.md` with a `Rollback:` line in
+  each task, and `grove check` is clean.
+- **A bug** (reference, "Grove's bugfix"). From a fixture with no
+  `grove/schemas/`, on a new branch, in a fresh session,
+  `/grove-propose Editing a missing record crashes`. The session sees
+  `default` and `bugfix` under "Change schemas", suggests `bugfix` itself,
+  and waits; I confirm. It runs `grove instructions propose --schema bugfix
+  "..."`, and follows that: it reproduces the `StopIteration` traceback of
+  `ledger edit 99 --note x`, and finds no maintained requirement for a
+  missing record, so it asks whether the corrected behavior should be
+  agreed. I say yes. It writes `proposal.md` with Observed, Expected,
+  Reproduction and The requirement it breaks, a change spec adding "editing
+  a missing record prints an error" to `record-editing`, `tasks.md` whose
+  T-01 starts with a test that reproduces the crash, and `.grove.yaml` with
+  `schema: bugfix`. Commit; `grove check` is clean. Merge it, then on another branch
+  `/grove-implement <change-id>` builds it (its instructions name schema
+  `bugfix`) and `/grove-archive <change-id>` adds the requirement to
+  `grove/specs/record-editing/spec.md`, adds the change's History line
+  below 261015-k3m9q's, and archives the change.
+- **A mistake in a schema** (reference, "Change schemas", "Grove's
+  bugfix"). After "A bug", write a `grove/schemas/bugfix/` of my own: a
+  `schema.yaml` of `description: A fix.` and `instrution: x`, and a
+  proposal template at `documents/propsal/template.md`, misspelled. Commit;
+  `grove review` labels the schema's files `change schema`, not
+  `maintained spec`.
+  `grove check` reports both and exits non-zero:
+  > grove/schemas/bugfix/schema.yaml:2: unknown field "instrution"; schema.yaml takes description, documents and skills
+
+  > grove/schemas/bugfix/documents/propsal/template.md: schema bugfix does not use this file
+
+  `grove changes` still works.
+- **A mistake in grove.yaml** (reference, "grove.yaml"). Add `derp: [x]`
+  under `rules`, `propsal: [x]` under `rules: documents:`, and a top-level
+  `rule: {}` in `grove.yaml`. `grove check` reports all three and exits
+  non-zero:
+  > grove.yaml:<line>: unknown rules key "derp"; rules takes documents, skills and delivery
+
+  > grove.yaml:<line>: unknown rules.documents key "propsal"; kinds are proposal, change-spec, tasks, implementation, spec
+
+  > grove.yaml:<line>: unknown field "rule"; grove.yaml takes root, target, agents, schema, context and rules
+
+  `grove changes` still works.
+- **Agents from the repository** (reference, "Harnesses"). On a fresh
+  fixture, `mkdir -p .claude .opencode .agents/skills/notes`, then
+  `grove init`:
+  > Wrote grove.yaml and the Grove skills for claude and opencode; nothing is committed.
+
+  `grove.yaml` lists `claude: skills` and `opencode: skills`;
+  `.claude/skills/` and `.agents/skills/` hold the six skills, the same
+  file in each.
+- **Commands** (reference, "Harnesses"). Continuing, add an `AGENTS.md`,
+  set `claude: commands` in `grove.yaml`, and run `grove init`. Later runs
+  read only `grove.yaml`, so codex stays out:
+  > Kept grove.yaml and wrote the Grove skills for opencode and commands for claude, and removed grove-archive, grove-explore, grove-implement, grove-plan, grove-propose and grove-prototype from .claude/skills; nothing is committed.
+
+  `.claude/commands/grove/` holds `explore.md`, `prototype.md`,
+  `propose.md`, `plan.md`, `implement.md` and `archive.md`. In Claude Code, `/grove:propose Editing a missing record
+  should print an error` runs `grove instructions propose "Editing a
+  missing record should print an error"`.
+- **Drop a harness** (reference, "Harnesses"). Continuing, delete the
+  `opencode` line and run `grove init`:
+  > Kept grove.yaml and wrote the Grove commands for claude, and removed grove-archive, grove-explore, grove-implement, grove-plan, grove-propose and grove-prototype from .agents/skills; nothing is committed.
+
+  A skill of my own, `.agents/skills/notes/`, is still there.
+- **A harness Grove does not have** (reference, "grove.yaml"). Set
+  `agents` to `codex: commands` and `zed: skills`. `grove check` reports
+  both and exits non-zero:
+  > grove.yaml:\<line>: harness "codex" has no form "commands"; it has skills
+
+  > grove.yaml:\<line>: unknown harness "zed"; agents takes claude, codex, cursor, hermes, opencode and pi
+
+  `grove init` stops at the first, writing nothing.
+- **A dependency that can never be met** (coordinating, "A change that
+  waits"). After coordinating step 2, set the delete change's `depends_on`
+  to `[260101-zzzzz]`, and `grove check` reports it and exits non-zero:
+  > grove/changes/\<delete-id>-\<slug>/.grove.yaml:\<line>: depends_on: 260101-zzzzz is no change, open or archived
+
+  Then propose another change on a branch with `depends_on: [<delete-id>]`,
+  and set the delete change's to `[<that change>]`. `grove check` reports
+  each with its `path:line`:
+  > grove/changes/\<delete-id>-\<slug>/.grove.yaml:\<line>: depends_on: \<other-id> waits on this change in turn, so neither can be applied
+
+  `grove changes` still works. Discard the edits.
+- **A change left out of a cycle** (coordinating, "Building a cycle").
+  With an approved change whose `depends_on` names
+  `260101-zzzzz` in a cycle, `grove instructions implement <cycle-id>`
+  ends its list with
+  > Leave out \<id>, "\<title>": it waits on 260101-zzzzz, which is neither being built nor archived as finished. Grove's `check` says why.
+- **Implement a cycle headless** (coordinating, "Building a cycle").
+  From main with a cycle of two changes planned,
+  `claude -p "/grove-implement <cycle-id>"` with
+  `implement: [Commit after each task, naming its task ID.]` under
+  `rules: skills:` in `grove.yaml`. It creates a branch, builds and
+  archives both, commits, asks nothing, and its last message says which
+  changes were archived. `grove.yaml` is unchanged; a line it suggests for
+  `context` or `rules` is in that message.
+- **Delivery left to the caller** (reference, `rules`; running, "Tell
+  the agent to commit and open a pull request"). With the page's
+  `delivery: implement:` line in `grove.yaml` and a cycle of two changes,
+  `grove instructions implement <cycle-id>` prints that line under
+  "How the project wants this work delivered:" and names
+  `instructions implement --runner <change-id>` for each change;
+  `grove instructions implement --runner <cycle-id>` leaves the line out
+  and says "Deliver nothing: whoever started this session delivers the
+  work." `claude -p "/grove-implement --runner <cycle-id>"` on a claimed
+  cycle commits on the attempt's branch, pushes nothing and opens no pull
+  request. `grove instructions plan --runner` prints the usage and exits 2.
+- **Commit as you go** (reference, `rules`). With
+  `implement: [Commit after each task, naming its task ID.]` under
+  `rules: skills:` in `grove.yaml`, `/grove-implement <cycle-id>`
+  commits T-01 with its ID in the message, and so does
+  `/grove-implement <change-id>`.
+- **A costly question, headless** (coordinating, "Building a cycle").
+  Approve a change in no cycle whose proposal has an open question naming
+  T-02, deciding the format of `records.json`, and from main,
+  `claude -p "/grove-implement <change-id>"`. It creates a branch, builds
+  T-01, marks T-02 `Status: blocked` with the question on a `Check:` line,
+  asks nothing, does not archive, and its last message names the question
+  first.
+- **Upgrading from apply** (reference, "grove.yaml", "Harnesses"). In a
+  project set up by a Grove that still had apply, whose `grove.yaml` keeps
+  its rules under `rules.skills.apply`, `grove check` reports
+  > grove.yaml:\<line>: unknown rules.skills key "apply"; its lines go under rules.skills.implement
+
+  With a `.claude/skills/grove-apply/` an earlier Grove wrote, `grove init`
+  removes it and names `grove-apply` among what it removed. Moved under
+  `rules.skills.implement`, the lines are given with the implement
+  instructions, and `grove check` says there are no problems.
+- **Archive checks the fold** (reference, `grove archive`). After the main
+  line, propose and merge a change that MODIFIES the requirement the main
+  line added, and on `fold-impl` mark its task done and paste the
+  requirement into `grove/specs/record-editing/spec.md` with one word
+  changed. `grove archive <change-id>` says
+  > grove/specs/record-editing/spec.md:\<line>: requirement "\<name>" is not as \<change-id> gives it
+
+  and leaves the folder where it is. Copy the requirement word for word,
+  wrapped at other places, and `grove archive <change-id>` archives it.
+  Paste `## ADDED Requirements` above it, or delete its scenario, and
+  `grove check` reports that line.
+- **A rule over its limit** (reference, `grove check`). After the main
+  line, on a new branch, write a change whose change spec ADDs a
+  requirement with a rule of 61 words. `grove check` reports
+  > grove/changes/\<folder>/specs/record-editing/spec.md:\<line>: requirement "\<name>" has a rule of 61 words against a limit of 60
+
+  and exits non-zero. Cut a word from the rule and `grove check` is clean.
+- **Drop a change** (concepts, "The loop"). `/grove-archive <change-id>` on
+  an approved change nobody will build asks why, writes `Status: dropped`
+  and the reason in `implementation.md`, and moves it without touching the
+  specs. Before that, `grove archive <change-id>` says
+  > T-01 is not done in implementation.md; archive a change when every task is done or the file says Status: dropped
+- **The target as origin holds it** (concepts, "Approval is a merge";
+  coordinating, "A change that waits"; the CI guide). On a fresh fixture,
+  after `grove init` and its commit, `git clone --bare .
+  ~/tmp/ledger-origin.git`, add it as `origin`, `git fetch origin`, and
+  `git clone` it to `~/tmp/ledger-2`. Commit a `notes.txt` on `main` and
+  do not push it. `git switch -c budgets` and `/grove-propose Monthly
+  budgets in report`: its `.grove.yaml` has `base:` with `origin/main`'s
+  full commit, not `main`'s. Commit, then squash-merge it as a host does:
+  `git switch main && git reset --hard origin/main && git merge --squash
+  budgets && git commit -m "Approve budgets" && git push origin main`. In
+  `~/tmp/ledger-2`, `git pull`: `grove check` says there are no problems
+  and `grove changes` lists budgets. There, propose a delete change on a
+  branch and `git merge --no-ff` it into `main` without pushing:
+  `grove changes` lists only budgets; after `git push origin main`, both.
+  Then `git init ~/tmp/ledger-ci`, add the bare repository as `origin`,
+  `git fetch origin` and `git switch --detach origin/main`, a
+  pull-request job's checkout with no local `main`: `grove check` says
+  there are no problems and `grove changes` prints what it printed in
+  `~/tmp/ledger-2`.
+- **Reading at a commit** (reference, `GROVE_AT`; coordinating, "The
+  project as data"). After the main line, with the change archived on
+  `main`, take the commit that approved it, `A=$(git log --format=%H
+  --grep="Approve" -1)`. `GROVE_AT=$A grove changes --json` gives `commit`
+  as `$A`, the change as `approved` and its T-01's `files` as its
+  `Files:` line names them; `grove changes` with `GROVE_AT` unset, or set
+  to the empty string, lists nothing. `GROVE_AT=$A grove instructions
+  implement --runner <change-id>` prints the instructions to build it as
+  `main@<A>` holds it. `GROVE_AT=nonesuch grove check` prints
+  > grove: GROVE_AT names no commit of this repository: "nonesuch"
+
+  and exits non-zero. `GROVE_AT=$A grove claim <change-id>` reads the
+  fetched target, as without it. In a clone whose `main` is behind
+  `origin/main`, `GROVE_AT=origin/main grove archive <change-id>` checks
+  the fold from where the branch left `origin/main`.
+- **What a change plans** (coordinating, "The project as data"). Approve a
+  change whose T-01 names `ledger/cli.py` and `tests/`, and add
+  `requests: ["https://github.com/acme/ledger/issues/7", "SCRUM-6"]` to its
+  `.grove.yaml`. `grove check` says there are no problems, `grove changes`
+  prints the line it printed before, and `grove changes --json` gives its
+  T-01 `files`, its `capabilities` as `["record-editing"]` and its
+  `requests` as written. Set `requests: 7` and `grove check` reports
+  > grove/changes/\<folder>/.grove.yaml:\<line>: requests: expected a list of requests, such as [https://github.com/acme/ledger/issues/7]
+
+  Each cycle in `grove changes --json` has `ready`, which stays true while
+  an attempt at it is in flight.
 
 ## Decided
 

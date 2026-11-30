@@ -300,11 +300,14 @@ reads this same object, so the two agree but for the time of the read.
     {"id": "261019-r2w7k", "path": "changes/261019-r2w7k-add-ledger-delete/proposal.md",
      "title": "Add ledger delete ID", "created": "2026-10-19T14:02:11Z",
      "schema": "default", "depends_on": ["261019-p4x8d"],
-     "base": "4f1c2a9e0b7d6c5e4f3a2b1c0d9e8f7a6b5c4d3e", "state": "approved",
-     "tasks": [{"id": "T-01", "title": "Add ledger delete ID"}],
+     "base": "4f1c2a9e0b7d6c5e4f3a2b1c0d9e8f7a6b5c4d3e",
+     "requests": ["https://github.com/you/ledger/issues/7"], "state": "approved",
+     "tasks": [{"id": "T-01", "title": "Add ledger delete ID", "files": ["ledger/cli.py", "tests/"]}],
      "cycle": "261020-m4k8t", "ready": true,
      "files": ["changes/261019-r2w7k-add-ledger-delete/.grove.yaml", "changes/261019-r2w7k-add-ledger-delete/proposal.md",
-               "changes/261019-r2w7k-add-ledger-delete/tasks.md"]},
+               "changes/261019-r2w7k-add-ledger-delete/specs/record-editing/spec.md",
+               "changes/261019-r2w7k-add-ledger-delete/tasks.md"],
+     "capabilities": ["record-editing"]},
     {"id": "261019-p4x8d", "path": "changes/archive/261019-p4x8d-editing-an-unknown-id/proposal.md",
      "title": "Editing an unknown ID prints an error", "created": "2026-10-19T13:40:02Z",
      "schema": "default", "base": "4f1c2a9e0b7d6c5e4f3a2b1c0d9e8f7a6b5c4d3e",
@@ -323,7 +326,7 @@ reads this same object, so the two agree but for the time of the read.
     {"id": "261020-m4k8t", "title": "Delete records", "created": "2026-10-20T08:00:00Z",
      "path": "cycles/261020-m4k8t-delete-records.md", "planned": "8f2d6c1a4b9e0f7d3c5a2b1e6f4d8c0a9b7e5f3d",
      "changes": ["261019-r2w7k"], "archived": ["261019-p4x8d"], "unattended": true, "done": false,
-     "claimable": false, "runs": false,
+     "ready": true, "claimable": false, "runs": false,
      "verdict": "261020-m4k8t is in flight in attempt 261021-6jbj1, which runner.local started at 2026-10-21T09:12:40-07:00 on branch grove/261021-6jbj1"}
   ],
   "runs": [
@@ -336,7 +339,9 @@ reads this same object, so the two agree but for the time of the read.
 }
 ```
 
-- `read` is when Grove read the project, and `specs` the maintained specs.
+- `commit` is the target's commit read, or the one `GROVE_AT` names (see
+  the [reference](reference.md), "Terminal commands"); `read` is when Grove
+  read the project, and `specs` the maintained specs.
 - `path` is a change's main document, under `root`.
 - `state` is `approved`, `archived`, or `dropped` for a change archived
   without being built.
@@ -345,12 +350,17 @@ reads this same object, so the two agree but for the time of the read.
 - `open_questions` is the text of the "Open questions" section of the
   change's main document, without its HTML comments; it is left out when
   that is empty or says "None".
-- A task's `status` is its `Status:` line in `implementation.md`. That file
+- A task's `files` are the paths its `Files:` line names, from the
+  repository's top, in its order. Its `status` is its `Status:` line in
+  `implementation.md`. That file
   usually reaches your main branch with the archive merge. So an approved
   change's tasks mostly have none.
 - `cycle` is the cycle not done that lists the change, and `ready` says it
-  is approved and waits on nothing, as before; `files` are its documents,
-  under `root`.
+  is approved and waits on nothing, as before; the change's own `files`
+  are its documents, under `root`, and `capabilities` the capabilities it
+  has a change spec for.
+- `requests` is what the change's `.grove.yaml` says asked for it, as it
+  says it; Grove reads nothing else from it.
 - An approved change in no cycle not done also has `claimable`, whether
   `grove claim <its ID>` would record an attempt now, and `verdict`, one
   sentence saying it would or why not: what it waits on, that it is in
@@ -360,6 +370,8 @@ reads this same object, so the two agree but for the time of the read.
 - A field with no value is left out.
 - `cycles`: each cycle, its members in build order, and what `grove
   claim` given its ID would do with it, or why not, as `verdict`.
+  `ready` says it can be built, whatever `grove/runs` records; where it is
+  false, `verdict` says why: it is done, it waits, or its plan is stale.
   `claimable` says that claim would record an attempt now. `runs` means
   what it did: it is true only when the cycle is claimable and no change
   is in flight, so that a script picking cycles by `runs` still builds

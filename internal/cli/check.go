@@ -25,6 +25,9 @@ func check(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if _, err := atNamed(p); err != nil { // check may read no target, and says so all the same
+		return err
+	}
 	ip := p.instruct()
 	unknown, err := unknownConfig(p.Top, ip)
 	if err != nil {
@@ -235,7 +238,7 @@ func movedSinceBase(p project, c *doc.Collection, target *instruct.Project, base
 		}
 		if target.Commit == "" {
 			var err error
-			if target.Commit, err = gitx.ResolveBranch(p.Top, p.Target); err != nil {
+			if target.Commit, err = p.target(); err != nil {
 				return err
 			}
 		}
