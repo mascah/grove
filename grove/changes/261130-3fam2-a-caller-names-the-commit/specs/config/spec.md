@@ -1,0 +1,110 @@
+# Changes to config
+
+The changes that change 261130-3fam2 proposes to the requirements of
+[config](../../../../specs/config/spec.md). This is future work: nothing
+here describes the target branch until the change is implemented and the
+maintained spec is reconciled.
+
+"Reads the target" covers every command that reads the target's documents
+or measures from the target: `grove changes`, `grove specs`, `grove
+check`, `grove review`, `grove serve`, `grove archive` and every `grove
+instructions`.
+
+## ADDED Requirements
+
+### Requirement: Read the target at the commit a caller names
+
+Where the environment variable `GROVE_AT` names a commit of the
+repository, the system shall read the target at that commit in every
+command but `grove claim`, whatever the local branch and origin hold,
+fetching nothing; and where it is set and names no commit, the system
+shall say so, read nothing and exit non-zero.
+
+#### Scenario: A local target that is behind
+
+- GIVEN a clone whose local `main` is at commit A and whose fetched
+  `origin/main` is at commit B, which approves change C
+- WHEN `grove changes` runs, then `GROVE_AT=<B> grove changes`
+- THEN the first lists no C, and the second lists C as approved
+
+#### Scenario: Instructions in a worktree of that clone
+
+- GIVEN that clone, and a worktree of it on a branch made from B
+- WHEN `GROVE_AT=<B> grove instructions implement --runner <C>` runs in
+  the worktree
+- THEN it prints the instructions to build C as `main` holds it at B
+
+#### Scenario: An earlier commit
+
+- GIVEN the target holds change C archived, and its earlier commit A holds
+  C approved, with T-01 naming `ledger/cli.py`
+- WHEN `GROVE_AT=<A> grove changes --json` runs
+- THEN `commit` is A, C's `state` is `approved`, and C's T-01 has `files`
+  `["ledger/cli.py"]`
+
+#### Scenario: Archive measures from the commit named
+
+- GIVEN that clone, B holding change D archived as finished where A does
+  not, and a worktree on a branch made from B that has built change C
+- WHEN `GROVE_AT=<B> grove archive <C>` runs in the worktree
+- THEN the fold is compared with the maintained specs as B holds them and
+  what C gives, and D is not counted as archived on the branch
+
+#### Scenario: No such commit
+
+- WHEN `GROVE_AT=nonesuch grove check` runs
+- THEN Grove says `GROVE_AT` names no commit, reports nothing else and
+  exits non-zero
+
+#### Scenario: Claim reads what it fetches
+
+- GIVEN `GROVE_AT` names an earlier commit of the target, which does not
+  hold approved change C
+- WHEN `grove claim <C>` runs
+- THEN C is claimed from the fetched target, as the runs spec says
+
+## MODIFIED Requirements
+
+### Requirement: Read the target as origin holds it
+
+When a command reads the branch `grove.yaml` names as `target` and
+`GROVE_AT` is not set or is empty, the system shall read it at the newest
+commit that both the local branch and the checkout's
+`refs/remotes/origin/<target>` hold, or at whichever of the two exists
+when only one does, fetching nothing.
+
+#### Scenario: Proposed from a local main that is ahead
+
+- GIVEN two clones of one origin, and in the first the local `main` holds
+  a commit that origin's `main` does not
+- WHEN its owner proposes a change on a branch there and the branch is
+  squash-merged into origin's `main`
+- THEN the change's `base` is the commit origin's `main` held, and in the
+  second clone, after a pull, `grove check` reports nothing for the change
+
+#### Scenario: A checkout with no local target branch
+
+- GIVEN a checkout whose `origin/main` was fetched and which has no local
+  `main`, as a pull-request job's checkout is
+- WHEN `grove check` or `grove changes` runs
+- THEN it reads the target at `origin/main` and reports as a clone with a
+  local `main` at that commit would
+
+#### Scenario: A local merge not yet pushed
+
+- GIVEN the local `main` holds a change's folder that `origin/main` does
+  not
+- WHEN `grove changes` runs
+- THEN the change is not listed, and is listed once `main` is pushed
+
+#### Scenario: No remote
+
+- GIVEN a repository with no `origin`
+- WHEN any command reads the target
+- THEN it reads the local branch, as before this change
+
+#### Scenario: The variable is empty
+
+- GIVEN `GROVE_AT` is set to the empty string
+- WHEN `grove changes` runs
+- THEN it reads the target as it does with `GROVE_AT` unset
